@@ -18,12 +18,16 @@
                         <label class="form-label small fw-semibold">Tagline (shown on portal header)</label>
                         <input type="text" name="brand_tagline" value="{{ old('brand_tagline', $settings['brand_tagline']) }}" class="form-control" maxlength="80">
                     </div>
-                    <div class="col-md-6">
+                    <div class="col-md-4">
                         <label class="form-label small fw-semibold">Support phone</label>
-                        <input type="text" name="support_phone" value="{{ old('support_phone', $settings['support_phone']) }}" class="form-control" maxlength="40" placeholder="+234 …">
+                        <input type="text" name="support_phone" value="{{ old('support_phone', $settings['support_phone']) }}" class="form-control" maxlength="40" placeholder="08179371592">
                     </div>
-                    <div class="col-md-6">
-                        <label class="form-label small fw-semibold">Low voucher stock alert threshold</label>
+                    <div class="col-md-4">
+                        <label class="form-label small fw-semibold">WhatsApp number</label>
+                        <input type="text" name="whatsapp_phone" value="{{ old('whatsapp_phone', $settings['whatsapp_phone'] ?? $settings['support_phone']) }}" class="form-control" maxlength="40" placeholder="08179371592">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label small fw-semibold">Low stock threshold</label>
                         <input type="number" name="low_stock_threshold" value="{{ old('low_stock_threshold', $settings['low_stock_threshold']) }}" class="form-control" min="0" max="1000" required>
                     </div>
                     <div class="col-12">

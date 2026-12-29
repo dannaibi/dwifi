@@ -22,6 +22,7 @@ class SettingsController extends Controller
             'brand_name' => ['required', 'string', 'max:40'],
             'brand_tagline' => ['nullable', 'string', 'max:80'],
             'support_phone' => ['nullable', 'string', 'max:40'],
+            'whatsapp_phone' => ['nullable', 'string', 'max:40'],
             'portal_banner' => ['nullable', 'string', 'max:200'],
             'portal_welcome' => ['nullable', 'string', 'max:200'],
             'receipt_footer' => ['nullable', 'string', 'max:160'],
@@ -30,7 +31,7 @@ class SettingsController extends Controller
         ]);
 
         $userId = $request->user()->id;
-        foreach (['brand_name', 'brand_tagline', 'support_phone', 'portal_banner', 'portal_welcome', 'receipt_footer', 'low_stock_threshold'] as $key) {
+        foreach (['brand_name', 'brand_tagline', 'support_phone', 'whatsapp_phone', 'portal_banner', 'portal_welcome', 'receipt_footer', 'low_stock_threshold'] as $key) {
             Settings::set($key, isset($data[$key]) ? (string) $data[$key] : '', $userId);
         }
 

@@ -15,7 +15,8 @@ final class Settings
     public const DEFAULTS = [
         'brand_name' => 'D.WIFI',
         'brand_tagline' => 'High-Speed Wireless Internet',
-        'support_phone' => '',
+        'support_phone' => '08179371592',
+        'whatsapp_phone' => '08179371592',
         'portal_banner' => '',
         'portal_welcome' => '',
         'receipt_footer' => 'Thank you for your patronage!',
@@ -23,11 +24,25 @@ final class Settings
         'low_stock_threshold' => '10',
     ];
 
+    public static function whatsappUrl(?string $text = null): ?string
+    {
+        $raw = preg_replace('/[^0-9]/', '', (string) self::get('whatsapp_phone', self::get('support_phone', '08179371592')));
+        if ($raw === '') {
+            return null;
+        }
+        if (str_starts_with($raw, '0') && strlen($raw) === 11) {
+            $raw = '234' . substr($raw, 1);
+        }
+
+        return 'https://wa.me/' . $raw . ($text ? '?text=' . rawurlencode($text) : '');
+    }
+
     public static function all(): array
     {
         return Cache::remember('dwifi.settings', 300, function () {
             $values = self::DEFAULTS;
-            $values['support_phone'] = (string) config('dwifi.support_phone');
+            $values['support_phone'] = (string) config('dwifi.support_phone', '08179371592');
+            $values['whatsapp_phone'] = (string) config('dwifi.whatsapp_phone', '08179371592');
             $values['brand_name'] = (string) config('dwifi.network_name', 'D.WIFI');
 
             if (! Schema::hasTable('system_settings')) {

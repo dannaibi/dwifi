@@ -156,6 +156,13 @@ class DwifiOperationsUiTest extends TestCase
         $this->assertEquals('Updated Express', $pkg->fresh()->name);
         $this->assertEquals(25000, (int) $pkg->fresh()->price_kobo);
 
+        // Delete an unused package cleanly
+        $unusedPkg = Package::orderByDesc('id')->firstOrFail();
+        $this->actingAs($this->admin)
+            ->delete(route('admin.packages.destroy', $unusedPkg))
+            ->assertRedirect();
+        $this->assertDatabaseMissing('packages', ['id' => $unusedPkg->id]);
+
         $this->actingAs($this->admin)->get(route('admin.vouchers.export'))->assertOk();
         $this->actingAs($this->admin)->get(route('admin.finance.payments.export'))->assertOk();
 

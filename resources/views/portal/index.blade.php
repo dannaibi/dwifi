@@ -136,7 +136,10 @@
                     @endforeach
                 </select>
                 @if (Settings::get('support_phone'))
-                    <div class="support">{{ L::t('support') }}:<strong>{{ Settings::get('support_phone') }}</strong></div>
+                    <a href="tel:{{ preg_replace('/[^0-9+]/', '', Settings::get('support_phone')) }}" class="support" style="text-decoration:none;">📞 {{ L::t('support') }}:<strong>{{ Settings::get('support_phone') }}</strong></a>
+                @endif
+                @if ($wa = Settings::whatsappUrl('Hello D.WIFI Support, I need help with Wi-Fi access.'))
+                    <a href="{{ $wa }}" target="_blank" rel="noopener" class="support" style="text-decoration:none; border-color:rgba(34,197,94,.45); color:#86efac;">💬 WhatsApp:<strong>{{ Settings::get('whatsapp_phone', Settings::get('support_phone')) }}</strong></a>
                 @endif
             </div>
         </div>

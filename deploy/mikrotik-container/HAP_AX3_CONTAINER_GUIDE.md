@@ -86,32 +86,32 @@ Run these exact commands in WinBox Terminal (tailored to your live `hAP ax3` set
 2. Configure environment variables, persistent USB mount, and start the container:
 
 ```routeros
-# Environment variables (persisted safely in /usb1/dwifi-data/.env on first boot)
-/container envs add name=dwifi-env key=DWIFI_ROUTER_DRIVER value=routeros
-/container envs add name=dwifi-env key=MIKROTIK_HOST value=172.17.0.1
-/container envs add name=dwifi-env key=MIKROTIK_PORT value=8728
-/container envs add name=dwifi-env key=MIKROTIK_USER value=phpnuxbill
-/container envs add name=dwifi-env key=MIKROTIK_PASS value="NEW_STRONG_API_PASSWORD"
-/container envs add name=dwifi-env key=DWIFI_PORTAL_URL value="http://172.17.0.2"
-/container envs add name=dwifi-env key=DWIFI_SUPPORT_PHONE value="+234 800 000 0000"
+# Environment variables (persisted safely in usb1/dwifi-data/.env on first boot)
+/container/envs add list=dwifi-env key=DWIFI_ROUTER_DRIVER value=routeros
+/container/envs add list=dwifi-env key=MIKROTIK_HOST value=172.17.0.1
+/container/envs add list=dwifi-env key=MIKROTIK_PORT value=8728
+/container/envs add list=dwifi-env key=MIKROTIK_USER value=phpnuxbill
+/container/envs add list=dwifi-env key=MIKROTIK_PASS value="NEW_STRONG_API_PASSWORD"
+/container/envs add list=dwifi-env key=DWIFI_PORTAL_URL value="http://172.17.0.2"
+/container/envs add list=dwifi-env key=DWIFI_SUPPORT_PHONE value="+234 800 000 0000"
 
 # Persistent USB volume for SQLite DB, logo, receipts & nightly backups
-/container mounts add name=dwifi-data src=/usb1/dwifi-data dst=/data
+/container/mounts add list=dwifi-data src=usb1/dwifi-data dst=/data
 
 # Import container onto USB drive & auto-start on every router reboot
-/container config set ram-high=250M tmpdir=/usb1/tmp
-/container add file=usb1/dwifi-hapax3-arm64.tar \
+/container/config set registry-url=https://ghcr.io memory-high=250.0MiB tmpdir=usb1/tmp
+/container/add remote-image=ghcr.io/dannaibi/dwifi-hapax3:latest \
     interface=veth-dwifi \
     root-dir=usb1/dwifi-root \
-    mounts=dwifi-data \
-    envlist=dwifi-env \
+    mountlists=dwifi-data \
+    envlists=dwifi-env \
     start-on-boot=yes \
     logging=yes \
     comment="D.WIFI Platform"
 
 # Watch until status changes from 'extracting' to 'stopped', then start it:
-/container print
-/container start 0
+/container/print
+/container/start 0
 ```
 
 3. Upload **`deploy/mikrotik-container/hotspot-login-container.html`** renamed to **`login.html`** into your router's **`hotspot/`** folder.

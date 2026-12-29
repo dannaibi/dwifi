@@ -69,7 +69,12 @@
         <div class="tile"><div class="k">Expires</div><div class="v">{{ \App\Support\LocalTime::format($voucher->subscription?->expires_at ?? $voucher->expires_at) }}</div></div>
     </div>
 
-    <p class="sub" style="margin-bottom:14px;">{{ L::t('support') }}: {{ Settings::get('support_phone') }}</p>
+    <p class="sub" style="margin-bottom:14px;">
+        {{ L::t('support') }}: <strong>{{ Settings::get('support_phone') }}</strong>
+        @if ($wa = Settings::whatsappUrl('Hello D.WIFI Support'))
+            · <a href="{{ $wa }}" target="_blank" rel="noopener" style="color:#86efac; text-decoration:none; font-weight:700;">WhatsApp</a>
+        @endif
+    </p>
     <a href="{{ route('portal.index') }}" class="btn">Back to Portal</a>
 </div>
 

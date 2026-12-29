@@ -129,6 +129,30 @@ class PackageController extends Controller
         return back()->with('success', "Package {$package->name} updated.");
     }
 
+    public function destroy(Package $package): RedirectResponse
+    {
+        $hasPayments = \App\Models\Payment::where('package_id', $package->id)->exists();
+        $hasSubscriptions = \App\Models\Subscription::where('package_id', $package->id)->exists();
+        $hasUsedVouchers = \App\Models\Voucher::where('package_id', $package->id)
+            ->whereIn('status', ['SOLD', 'REDEEMED', 'ACTIVE', 'EXPIRED', 'EXHAUSTED'])
+            ->exists();
+
+        if ($hasPayments || $hasSubscriptions || $hasUsedVouchers) {
+            return back()->with('warning', "Cannot delete '{$package->name}' because it has existing sales, payments, or subscriptions. Archive it instead to preserve accounting history.");
+        }
+
+        $name = $package->name;
+        DB::transaction(function () use ($package) {
+            \App\Models\Voucher::where('package_id', $package->id)->delete();
+            \App\Models\VoucherBatch::where('package_id', $package->id)->delete();
+            $package->profile()?->delete();
+            $package->delete();
+            AuditLogger::log('package.deleted', 'package', $package->id, ['name' => $package->name, 'code' => $package->code]);
+        });
+
+        return back()->with('success', "Package '{$name}' deleted.");
+    }
+
     public function syncProfiles(\App\Services\Mikrotik\MikrotikService $mikrotik): RedirectResponse
     {
         $routers = \App\Models\Router::with('credential')->get();

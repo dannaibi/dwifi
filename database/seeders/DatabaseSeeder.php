@@ -31,7 +31,7 @@ class DatabaseSeeder extends Seeder
             ['name' => 'D.WIFI'],
             [
                 'legal_name' => 'D.WIFI Internet Services',
-                'phone' => '+234 800 000 0000',
+                'phone' => '08179371592',
                 'email' => 'support@dwifi.local',
                 'currency' => 'NGN',
                 'timezone' => 'Africa/Lagos',

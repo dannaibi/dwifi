@@ -93,6 +93,7 @@ Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function () 
         Route::get('/', [PackageController::class, 'index'])->name('index');
         Route::post('/', [PackageController::class, 'store'])->name('store');
         Route::put('/{package}', [PackageController::class, 'update'])->name('update');
+        Route::delete('/{package}', [PackageController::class, 'destroy'])->name('destroy');
         Route::post('/{package}/toggle', [PackageController::class, 'toggleStatus'])->name('toggle');
         Route::post('/sync-profiles', [PackageController::class, 'syncProfiles'])->name('sync-profiles');
     });

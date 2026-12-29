@@ -48,6 +48,10 @@
                                     @csrf
                                     <button class="btn btn-sm btn-outline-secondary">{{ $pkg->status === 'ACTIVE' ? 'Archive' : 'Activate' }}</button>
                                 </form>
+                                <form method="POST" action="{{ route('admin.packages.destroy', $pkg) }}" class="d-inline ms-1" data-confirm="Permanently delete package '{{ $pkg->name }}'? Unused vouchers in this package will also be removed.">
+                                    @csrf @method('DELETE')
+                                    <button class="btn btn-sm btn-outline-danger" title="Delete package"><i class="bi bi-trash"></i></button>
+                                </form>
                             </td>
                         </tr>
                     @endforeach
@@ -134,7 +138,10 @@
         </div>
     </div>
 </div>
-{{-- Edit Package Modal --}}
+@endsection
+
+@push('modals')
+{{-- Edit Package Modal (rendered at body root so it never sits behind the Bootstrap backdrop) --}}
 <div class="modal fade" id="editPkgModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered"><div class="modal-content">
         <form method="POST" id="editPkgForm">
@@ -167,7 +174,7 @@
         </form>
     </div></div>
 </div>
-@endsection
+@endpush
 
 @push('scripts')
 <script>
@@ -181,7 +188,7 @@ window.openEditPkg = function (btn) {
     document.getElementById('ep-down').value = btn.dataset.down;
     document.getElementById('ep-up').value = btn.dataset.up;
     document.getElementById('ep-profile').value = btn.dataset.profile;
-    new bootstrap.Modal(document.getElementById('editPkgModal')).show();
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('editPkgModal')).show();
 };
 </script>
 @endpush

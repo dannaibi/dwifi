@@ -50,7 +50,7 @@
             radial-gradient(560px circle at 92% 94%, rgba(59,130,246,var(--dw-orb-opacity)), transparent 65%),
             radial-gradient(420px circle at 52% 45%, rgba(139,92,246,calc(var(--dw-orb-opacity) * .55)), transparent 70%); }
         .dw-orb { display: none; }
-        .dw-shell { position: relative; z-index: 2; }
+        .dw-shell { position: relative; }
 
         /* Sidebar */
         .sidebar { width: 258px; min-height: 100vh; background: var(--dw-sidebar); border-right: 1px solid var(--dw-border); color: var(--dw-text); }
@@ -211,6 +211,8 @@
         </div>
     </div></div>
 </div>
+
+@stack('modals')
 
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
 <script>

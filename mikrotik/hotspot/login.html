@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Redirecting to D.WIFI Portal...</title>
+    <meta http-equiv="pragma" content="no-cache">
+    <meta http-equiv="expires" content="-1">
+</head>
+<body style="font-family: system-ui, sans-serif; text-align: center; padding: 40px 16px;">
+    <p>Redirecting to <strong>D.WIFI</strong> portal...</p>
+    <form name="redirect" action="http://192.168.88.252:8000/portal" method="get">
+        <input type="hidden" name="mac" value="$(mac)">
+        <input type="hidden" name="ip" value="$(ip)">
+        <input type="hidden" name="username" value="$(username)">
+        <input type="hidden" name="link-login" value="$(link-login-only)">
+        <input type="hidden" name="link-orig" value="$(link-orig-esc)">
+        <input type="hidden" name="error" value="$(error)">
+        <noscript>
+            <button type="submit">Continue to D.WIFI Portal</button>
+        </noscript>
+    </form>
+    <script>
+        document.redirect.submit();
+    </script>
+</body>
+</html>

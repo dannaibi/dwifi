@@ -74,7 +74,20 @@ RUN rm -f .env database/database.sqlite \
 COPY deploy/mikrotik-container/nginx.conf /etc/nginx/http.d/default.conf
 COPY deploy/mikrotik-container/supervisord.conf /etc/supervisor/conf.d/dwifi.conf
 COPY deploy/mikrotik-container/entrypoint.sh /usr/local/bin/dwifi-entrypoint.sh
-RUN chmod +x /usr/local/bin/dwifi-entrypoint.sh
+RUN chmod +x /usr/local/bin/dwifi-entrypoint.sh \
+    && { \
+      echo "[www]"; \
+      echo "user = www-data"; \
+      echo "group = www-data"; \
+      echo "listen = 127.0.0.1:9000"; \
+      echo "access.log = /dev/null"; \
+      echo "pm = dynamic"; \
+      echo "pm.max_children = 4"; \
+      echo "pm.start_servers = 2"; \
+      echo "pm.min_spare_servers = 2"; \
+      echo "pm.max_spare_servers = 3"; \
+      echo "pm.max_requests = 400"; \
+    } > /usr/local/etc/php-fpm.d/zz-dwifi.conf
 
 EXPOSE 80
 

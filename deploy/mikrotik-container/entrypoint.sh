@@ -3,26 +3,33 @@ set -e
 
 APP_DIR="/var/www/dwifi"
 DATA_DIR="/data"
+SHM_DIR="/dev/shm/dwifi"
 DB_FILE="${DATA_DIR}/database/dwifi.sqlite"
 
-# 1. Create persistent folders on the USB drive (/data)
+# 1. Create persistent folders on USB (/data) and high-speed RAM disk (/dev/shm) for ephemeral files
 mkdir -p \
     "${DATA_DIR}/database" \
     "${DATA_DIR}/storage/app/public/branding" \
     "${DATA_DIR}/storage/app/public/transfer_proofs" \
     "${DATA_DIR}/storage/app/backups" \
-    "${DATA_DIR}/logs"
+    "${SHM_DIR}/framework/sessions" \
+    "${SHM_DIR}/framework/cache/data" \
+    "${SHM_DIR}/framework/views" \
+    "${SHM_DIR}/logs"
 
 # Preserve bundled logo onto USB on first boot
 if [ -f "${APP_DIR}/public/images/dwifi-logo.png" ] && [ ! -f "${DATA_DIR}/storage/app/public/branding/dwifi-logo.png" ]; then
     cp "${APP_DIR}/public/images/dwifi-logo.png" "${DATA_DIR}/storage/app/public/branding/dwifi-logo.png"
 fi
 
-# Link Laravel storage/app/public & backups to persistent USB /data
-rm -rf "${APP_DIR}/storage/app/public" "${APP_DIR}/storage/app/backups" "${APP_DIR}/public/storage"
+# Link persistent storage to USB /data and hot ephemeral storage (sessions, cache, views, logs) to RAM /dev/shm
+rm -rf "${APP_DIR}/storage/app/public" "${APP_DIR}/storage/app/backups" "${APP_DIR}/public/storage" \
+       "${APP_DIR}/storage/framework" "${APP_DIR}/storage/logs"
 ln -s "${DATA_DIR}/storage/app/public" "${APP_DIR}/storage/app/public"
 ln -s "${DATA_DIR}/storage/app/backups" "${APP_DIR}/storage/app/backups"
 ln -s "${DATA_DIR}/storage/app/public" "${APP_DIR}/public/storage"
+ln -s "${SHM_DIR}/framework" "${APP_DIR}/storage/framework"
+ln -s "${SHM_DIR}/logs" "${APP_DIR}/storage/logs"
 
 # 2. Initialize persistent .env on USB if first boot
 if [ ! -f "${DATA_DIR}/.env" ]; then
@@ -72,8 +79,8 @@ if [ ! -f "${DB_FILE}" ]; then
 fi
 sqlite3 "${DB_FILE}" "PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA busy_timeout=5000;" >/dev/null
 
-chown www-data:www-data "${DATA_DIR}" "${DATA_DIR}/database" "${DB_FILE}" "${DATA_DIR}/logs" 2>/dev/null || true
-chown -R www-data:www-data "${APP_DIR}/storage/framework" "${APP_DIR}/storage/logs" "${APP_DIR}/bootstrap/cache"
+chown www-data:www-data "${DATA_DIR}" "${DATA_DIR}/database" "${DB_FILE}" 2>/dev/null || true
+chown -R www-data:www-data "${SHM_DIR}" "${APP_DIR}/bootstrap/cache" 2>/dev/null || true
 
 cd "${APP_DIR}"
 
@@ -101,9 +108,9 @@ if [ "${USER_COUNT}" = "0" ]; then
     "
 fi
 
-# 6. Cache config, routes & views for instant response times
+# 6. Cache config, routes & views into RAM for instant response times
 php artisan optimize
-chown -R www-data:www-data "${DATA_DIR}/database" "${DATA_DIR}/storage" "${APP_DIR}/storage/framework" "${APP_DIR}/bootstrap/cache" 2>/dev/null || true
+chown -R www-data:www-data "${DATA_DIR}/database" "${DATA_DIR}/storage" "${SHM_DIR}" "${APP_DIR}/bootstrap/cache" 2>/dev/null || true
 
 # 7. Launch Nginx, PHP-FPM, Queue Worker & Scheduler
 exec /usr/bin/supervisord -c /etc/supervisor/conf.d/dwifi.conf

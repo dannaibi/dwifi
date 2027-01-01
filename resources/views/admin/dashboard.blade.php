@@ -180,7 +180,17 @@
 
     <div class="topo-stage" id="topo-stage">
         <canvas id="topology-3d"></canvas>
-        <div class="topo-labels" id="topo-labels"></div>
+        <div class="topo-labels" id="topo-labels">
+            <div id="topo-lazy-overlay" style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:radial-gradient(circle at center,rgba(6,182,212,.14),rgba(15,23,42,.55));pointer-events:auto;text-align:center;padding:16px;">
+                <div style="font-size:13px;color:#cbd5e1;max-width:420px;">
+                    <i class="bi bi-diagram-3-fill text-info me-1"></i>
+                    Lite Mode active &mdash; 3D WebGL engine is paused on initial load to keep the dashboard fast.
+                </div>
+                <button type="button" id="topo-launch-btn" class="btn btn-sm btn-info fw-semibold px-3">
+                    <i class="bi bi-box me-1"></i> Launch Interactive 3D Topology
+                </button>
+            </div>
+        </div>
     </div>
 
     <div class="topo-legend">
@@ -200,7 +210,7 @@
                 <h2 class="h6 fw-bold mb-0"><i class="bi bi-clock-history text-info me-1"></i> Recent Payments <span class="small text-muted fw-normal ms-2"><span class="pulse-dot me-1"></span><span id="dw-live-indicator">live</span></span></h2>
                 <a href="{{ route('admin.finance.payments') }}" class="small text-info text-decoration-none">View all &rarr;</a>
             </div>
-            <div class="table-responsive" id="recent-payments-live" data-live="30">
+            <div class="table-responsive" id="recent-payments-live" data-live="45">
                 <table class="table table-sm table-hover align-middle mb-0">
                     <thead class="table-light">
                         <tr>
@@ -291,7 +301,6 @@
 
 @push('scripts')
 <script src="/vendor/chartjs/chart.umd.min.js"></script>
-<script src="/vendor/three/three.min.js"></script>
 
 <script>
 // 0. Sparklines (KPI cards) + live router widget
@@ -336,7 +345,7 @@
                 spark(document.getElementById('rw-spark'), wanHist, '#38bdf8');
             }).catch(function () {});
     }
-    poll(); setInterval(poll, 15000);
+    poll(); setInterval(poll, 30000);
 })();
 </script>
 
@@ -368,11 +377,12 @@
 })();
 @endif
 
-// 2. Rock-Solid Three.js 3D Network Topology (zero external controls dependency!)
-(function () {
+// 2. Rock-Solid Three.js 3D Network Topology (click-to-load so dashboard stays ultra-light!)
+function initDwTopology3D() {
     const stage = document.getElementById('topo-stage');
     const canvas = document.getElementById('topology-3d');
     const labelsLayer = document.getElementById('topo-labels');
+    labelsLayer.innerHTML = '';
 
     if (typeof THREE === 'undefined') {
         labelsLayer.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100%;color:#94a3b8;font-size:13px;">3D view requires WebGL / Three.js</div>';
@@ -602,6 +612,27 @@
         });
     }
     animate();
+}
+
+(function () {
+    const btn = document.getElementById('topo-launch-btn');
+    if (!btn) return;
+    btn.addEventListener('click', function () {
+        btn.disabled = true;
+        btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Loading 3D...';
+        if (typeof THREE !== 'undefined') {
+            initDwTopology3D();
+            return;
+        }
+        const s = document.createElement('script');
+        s.src = '/vendor/three/three.min.js';
+        s.onload = initDwTopology3D;
+        s.onerror = function () {
+            btn.disabled = false;
+            btn.textContent = 'Failed to load 3D — Retry';
+        };
+        document.body.appendChild(s);
+    });
 })();
 </script>
 @endpush

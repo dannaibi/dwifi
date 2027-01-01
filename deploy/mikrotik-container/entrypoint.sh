@@ -72,7 +72,8 @@ if [ ! -f "${DB_FILE}" ]; then
 fi
 sqlite3 "${DB_FILE}" "PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA busy_timeout=5000;" >/dev/null
 
-chown -R www-data:www-data "${DATA_DIR}" "${APP_DIR}/storage" "${APP_DIR}/bootstrap/cache"
+chown www-data:www-data "${DATA_DIR}" "${DATA_DIR}/database" "${DB_FILE}" "${DATA_DIR}/logs" 2>/dev/null || true
+chown -R www-data:www-data "${APP_DIR}/storage/framework" "${APP_DIR}/storage/logs" "${APP_DIR}/bootstrap/cache"
 
 cd "${APP_DIR}"
 
@@ -102,7 +103,7 @@ fi
 
 # 6. Cache config, routes & views for instant response times
 php artisan optimize
-chown -R www-data:www-data "${DATA_DIR}" "${APP_DIR}/storage" "${APP_DIR}/bootstrap/cache"
+chown -R www-data:www-data "${DATA_DIR}/database" "${DATA_DIR}/storage" "${APP_DIR}/storage/framework" "${APP_DIR}/bootstrap/cache" 2>/dev/null || true
 
 # 7. Launch Nginx, PHP-FPM, Queue Worker & Scheduler
 exec /usr/bin/supervisord -c /etc/supervisor/conf.d/dwifi.conf

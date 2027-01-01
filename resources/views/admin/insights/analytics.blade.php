@@ -98,7 +98,7 @@
 @endsection
 
 @push('scripts')
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+<script src="/vendor/chartjs/chart.umd.min.js"></script>
 <script>
 (function () {
     if (typeof Chart === 'undefined') return;

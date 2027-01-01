@@ -52,7 +52,7 @@ class CaptivePortalController extends Controller
             ->where('username', $username)
             ->first();
 
-        if (! $voucher || ! Hash::check($password, $voucher->secret_hash)) {
+        if (! $voucher || ! $voucher->verifySecret($password)) {
             return back()->withErrors(['voucher' => 'Invalid voucher code or PIN. Please check and try again.'])->withInput();
         }
 

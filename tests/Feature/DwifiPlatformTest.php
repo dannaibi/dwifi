@@ -251,4 +251,27 @@ class DwifiPlatformTest extends TestCase
             ->assertStatus(200)
             ->assertJson(['status' => 'duplicate', 'acknowledged' => true]);
     }
+
+    public function test_queued_voucher_batch_is_fast_and_verifies_both_hash_formats(): void
+    {
+        $package = Package::firstOrFail();
+        $admin = User::where('email', 'admin@dwifi.local')->firstOrFail();
+
+        $start = microtime(true);
+        $batch = app(VoucherIssuer::class)->generateBatch($package, 100, 'FAST', null, null, $admin->id, true);
+        $elapsed = microtime(true) - $start;
+
+        $this->assertEquals(100, $batch->vouchers()->count());
+        $this->assertLessThan(5.0, $elapsed, "100-voucher batch took {$elapsed}s");
+
+        $sample = $batch->vouchers()->firstOrFail();
+        $plain = $sample->revealSecret();
+        $this->assertTrue($sample->verifySecret($plain));
+        $this->assertFalse($sample->verifySecret('WRONGPIN'));
+        $this->assertEquals('PROVISIONED', $sample->router_provision_status);
+
+        // Legacy bcrypt hash remains supported
+        $sample->update(['secret_hash' => \Illuminate\Support\Facades\Hash::make($plain)]);
+        $this->assertTrue($sample->fresh()->verifySecret($plain));
+    }
 }

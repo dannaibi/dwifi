@@ -3,16 +3,19 @@
 namespace App\Services\Vouchers;
 
 use App\Jobs\ProvisionRouterVoucherJob;
+use App\Jobs\ProvisionVoucherBatchJob;
 use App\Models\Package;
 use App\Models\Router;
+use App\Models\RouterCommand;
 use App\Models\Subscription;
 use App\Models\Voucher;
 use App\Models\VoucherBatch;
 use App\Services\AuditLogger;
 use App\Services\Mikrotik\MikrotikService;
 use App\Services\Sync\SyncCoordinator;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 
 class VoucherIssuer
@@ -47,9 +50,28 @@ class VoucherIssuer
         }
 
         $cleanPrefix = $prefix ? strtoupper(preg_replace('/[^A-Z0-9]/i', '', $prefix)) : 'DW';
+        $router = $queueProvisioning
+            ? Router::where('location_id', $package->location_id)->first()
+            : null;
+        $shouldQueue = $queueProvisioning && $router !== null;
 
-        $batch = DB::transaction(function () use ($package, $quantity, $cleanPrefix, $expiresAt, $resellerId, $createdBy) {
-            $batchCode = sprintf('%s-%s-%s', $cleanPrefix, now('UTC')->format('YmdHis'), strtoupper(Str::random(4)));
+        $jobMeta = null;
+
+        $batch = DB::transaction(function () use (
+            $package,
+            $quantity,
+            $cleanPrefix,
+            $expiresAt,
+            $resellerId,
+            $createdBy,
+            $router,
+            $shouldQueue,
+            &$jobMeta
+        ) {
+            $nowUtc = now('UTC');
+            $nowStr = $nowUtc->format('Y-m-d H:i:s');
+            $expiresStr = $expiresAt ? \Carbon\Carbon::instance($expiresAt)->utc()->format('Y-m-d H:i:s') : null;
+            $batchCode = sprintf('%s-%s-%s', $cleanPrefix, $nowUtc->format('YmdHis'), strtoupper(Str::random(4)));
 
             $batch = VoucherBatch::create([
                 'location_id' => $package->location_id,
@@ -63,25 +85,84 @@ class VoucherIssuer
                 'status' => $resellerId ? 'ALLOCATED' : 'ACTIVE',
             ]);
 
-            $seenUsernames = [];
-            for ($i = 0; $i < $quantity; $i++) {
-                $username = $this->generateUniqueUsername($cleanPrefix, $seenUsernames);
-                $seenUsernames[$username] = true;
+            $usernames = $this->generateUniqueUsernamePool($cleanPrefix, $quantity);
+            $plainByUsername = [];
+            $voucherRows = [];
 
-                // Separate strong random password (or matching ticket code if desired)
+            foreach ($usernames as $username) {
                 $plainPassword = $this->randomCode(8);
+                $plainByUsername[$username] = $plainPassword;
 
-                Voucher::create([
+                $voucherRows[] = [
                     'batch_id' => $batch->id,
                     'package_id' => $package->id,
                     'username' => $username,
-                    'secret_ciphertext' => $plainPassword,
-                    'secret_hash' => Hash::make($plainPassword),
+                    'secret_ciphertext' => Crypt::encryptString($plainPassword),
+                    'secret_hash' => Voucher::hashSecret($plainPassword),
                     'status' => 'AVAILABLE',
-                    'router_provision_status' => 'PENDING',
-                    'expires_at' => $expiresAt,
+                    'router_provision_status' => $shouldQueue ? 'QUEUED' : 'PENDING',
+                    'expires_at' => $expiresStr,
                     'created_by' => $createdBy,
-                ]);
+                    'created_at' => $nowStr,
+                    'updated_at' => $nowStr,
+                ];
+            }
+
+            foreach (array_chunk($voucherRows, 100) as $chunk) {
+                DB::table('vouchers')->insert($chunk);
+            }
+
+            if ($shouldQueue && $router) {
+                $profileName = $package->profile?->router_profile_name ?? 'default';
+                $uptimeSeconds = $this->uptimeSeconds($package);
+                $requesterId = $createdBy ?? Auth::id();
+
+                $insertedVouchers = DB::table('vouchers')
+                    ->where('batch_id', $batch->id)
+                    ->orderBy('id')
+                    ->get(['id', 'username']);
+
+                $minIdBefore = (int) (DB::table('router_commands')->max('id') ?? 0);
+                $commandRows = [];
+
+                foreach ($insertedVouchers as $v) {
+                    $payload = [
+                        'batch_id' => $batch->id,
+                        'voucher_id' => (int) $v->id,
+                        'username' => $v->username,
+                        'password' => $plainByUsername[$v->username] ?? '',
+                        'profile_name' => $profileName,
+                        'data_limit_bytes' => $package->data_limit_bytes,
+                        'uptime_limit_seconds' => $uptimeSeconds,
+                    ];
+
+                    $commandRows[] = [
+                        'router_id' => $router->id,
+                        'command_uuid' => (string) Str::uuid(),
+                        'command_type' => 'PROVISION_USER',
+                        'payload_encrypted' => Crypt::encryptString(json_encode($payload, JSON_THROW_ON_ERROR)),
+                        'status' => 'QUEUED',
+                        'attempts' => 0,
+                        'requested_by' => $requesterId,
+                        'queued_at' => $nowStr,
+                        'created_at' => $nowStr,
+                        'updated_at' => $nowStr,
+                    ];
+                }
+
+                foreach (array_chunk($commandRows, 100) as $chunk) {
+                    DB::table('router_commands')->insert($chunk);
+                }
+
+                $maxIdAfter = (int) (DB::table('router_commands')->max('id') ?? 0);
+                if ($maxIdAfter > $minIdBefore) {
+                    $jobMeta = [
+                        'batch_id' => $batch->id,
+                        'router_id' => $router->id,
+                        'min_id' => $minIdBefore + 1,
+                        'max_id' => $maxIdAfter,
+                    ];
+                }
             }
 
             $this->sync->recordEvent(
@@ -113,13 +194,13 @@ class VoucherIssuer
             return $batch;
         });
 
-        if ($queueProvisioning) {
-            $router = Router::where('location_id', $package->location_id)->first();
-            if ($router) {
-                $batch->vouchers()->each(function (Voucher $voucher) use ($router, $package) {
-                    $this->queueRouterProvisioning($voucher, $router, $package);
-                });
-            }
+        if ($jobMeta !== null) {
+            ProvisionVoucherBatchJob::dispatch(
+                $jobMeta['batch_id'],
+                $jobMeta['router_id'],
+                $jobMeta['min_id'],
+                $jobMeta['max_id'],
+            )->afterCommit();
         }
 
         return $batch;
@@ -163,7 +244,7 @@ class VoucherIssuer
                     'package_id' => $package->id,
                     'username' => $username,
                     'secret_ciphertext' => $plainPassword,
-                    'secret_hash' => Hash::make($plainPassword),
+                    'secret_hash' => Voucher::hashSecret($plainPassword),
                     'status' => 'AVAILABLE',
                     'router_provision_status' => 'PENDING',
                     'created_by' => $actorUserId,
@@ -255,6 +336,52 @@ class VoucherIssuer
             'DAYS' => $c->addDays($package->validity_value),
             default => $c->addHours($package->validity_value),
         };
+    }
+
+    /**
+     * Generate a pool of unique usernames using batched DB collision checks instead of N queries.
+     *
+     * @return list<string>
+     */
+    private function generateUniqueUsernamePool(string $prefix, int $quantity): array
+    {
+        $accepted = [];
+
+        for ($round = 0; $round < 10 && count($accepted) < $quantity; $round++) {
+            $needed = $quantity - count($accepted);
+            $candidates = [];
+
+            while (count($candidates) < $needed) {
+                $candidate = $prefix . '-' . $this->randomCode(8);
+                if (! isset($accepted[$candidate]) && ! isset($candidates[$candidate])) {
+                    $candidates[$candidate] = true;
+                }
+            }
+
+            $candidateList = array_keys($candidates);
+            $existing = [];
+            foreach (array_chunk($candidateList, 200) as $chunk) {
+                $found = DB::table('vouchers')->whereIn('username', $chunk)->pluck('username')->all();
+                foreach ($found as $name) {
+                    $existing[$name] = true;
+                }
+            }
+
+            foreach ($candidateList as $name) {
+                if (! isset($existing[$name])) {
+                    $accepted[$name] = true;
+                    if (count($accepted) >= $quantity) {
+                        break;
+                    }
+                }
+            }
+        }
+
+        if (count($accepted) < $quantity) {
+            throw new \RuntimeException('Failed to generate enough unique voucher codes.');
+        }
+
+        return array_keys($accepted);
     }
 
     private function generateUniqueUsername(string $prefix, array &$seen): string

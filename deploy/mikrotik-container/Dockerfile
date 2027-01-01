@@ -34,11 +34,12 @@ COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 RUN { \
       echo "opcache.enable=1"; \
       echo "opcache.enable_cli=1"; \
-      echo "opcache.memory_consumption=64"; \
+      echo "opcache.memory_consumption=32"; \
       echo "opcache.interned_strings_buffer=8"; \
       echo "opcache.max_accelerated_files=10000"; \
       echo "opcache.validate_timestamps=0"; \
       echo "memory_limit=128M"; \
+      echo "max_execution_time=120"; \
       echo "upload_max_filesize=6M"; \
       echo "post_max_size=8M"; \
       echo "expose_php=Off"; \
@@ -51,9 +52,9 @@ RUN { \
       echo "group = www-data"; \
       echo "listen = 127.0.0.1:9000"; \
       echo "pm = ondemand"; \
-      echo "pm.max_children = 6"; \
-      echo "pm.process_idle_timeout = 30s"; \
-      echo "pm.max_requests = 300"; \
+      echo "pm.max_children = 4"; \
+      echo "pm.process_idle_timeout = 20s"; \
+      echo "pm.max_requests = 200"; \
     } > /usr/local/etc/php-fpm.d/zz-dwifi.conf
 
 WORKDIR /var/www/dwifi

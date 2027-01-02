@@ -47,7 +47,7 @@ class ExportController extends Controller
 
         return response()->streamDownload(function () {
             $out = fopen('php://output', 'w');
-            fputcsv($out, ['Username', 'Package', 'Batch', 'Status', 'Router Status', 'Sold At', 'Redeemed At', 'Expires At']);
+            fputcsv($out, ['Voucher PIN', 'Package', 'Batch', 'Status', 'Router Status', 'Sold At', 'Redeemed At', 'Expires At']);
 
             Voucher::with(['package', 'batch'])
                 ->orderByDesc('id')

@@ -278,6 +278,9 @@ class MikrotikService implements RouterAdapterInterface
                 'disabled' => 'yes',
             ]);
 
+            // Remove any saved router login cookies so disabled/expired users cannot auto-reconnect
+            $this->removeHotspotCookies($client, $username);
+
             $this->logEvent($router, 'USER_DISABLED', 'INFO', "Disabled hotspot user {$username}.");
 
             return ['ok' => true, 'message' => "Disabled hotspot user {$username}."];
@@ -307,6 +310,9 @@ class MikrotikService implements RouterAdapterInterface
                     $client->execute('/ip/hotspot/active/remove', ['.id' => $row['.id']]);
                 }
             }
+
+            // Also clear any router login cookies for this voucher
+            $this->removeHotspotCookies($client, $username);
 
             $this->logEvent($router, 'SESSION_DISCONNECTED', 'INFO', "Disconnected active session(s) for {$username}.");
 
@@ -524,6 +530,8 @@ class MikrotikService implements RouterAdapterInterface
                 'name' => $profileName,
                 'rate-limit' => $rateLimit,
                 'shared-users' => (string) max(1, $sharedUsers),
+                'add-mac-cookie' => 'yes',
+                'mac-cookie-timeout' => '30d',
             ];
             if (! empty($existing[0]['.id'])) {
                 $params['.id'] = $existing[0]['.id'];
@@ -538,6 +546,100 @@ class MikrotikService implements RouterAdapterInterface
             return ['ok' => false, 'message' => $e->getMessage()];
         } finally {
             $client?->close();
+        }
+    }
+
+    /**
+     * Bulk-remove hotspot users, active sessions, and saved login cookies in a single RouterOS API connection.
+     *
+     * @param  list<string>  $usernames
+     * @return array{ok: bool, removed_users: int, removed_sessions: int, removed_cookies: int, message: string}
+     */
+    public function purgeHotspotUsers(Router $router, array $usernames): array
+    {
+        if (empty($usernames)) {
+            return ['ok' => true, 'removed_users' => 0, 'removed_sessions' => 0, 'removed_cookies' => 0, 'message' => 'No users to purge.'];
+        }
+
+        if ($this->driver === 'mock') {
+            $count = count($usernames);
+            $this->logEvent($router, 'USERS_PURGED', 'INFO', "Purged {$count} hotspot user(s) via mock driver.");
+
+            return ['ok' => true, 'removed_users' => $count, 'removed_sessions' => 0, 'removed_cookies' => 0, 'message' => "Purged {$count} user(s) in mock mode."];
+        }
+
+        $targetSet = array_fill_keys(array_map('strtoupper', $usernames), true);
+        $removedUsers = 0;
+        $removedSessions = 0;
+        $removedCookies = 0;
+        $client = null;
+
+        try {
+            $client = $this->connectClient($router);
+
+            foreach ($client->execute('/ip/hotspot/active/print') as $row) {
+                $u = strtoupper((string) ($row['user'] ?? ''));
+                if ($u !== '' && isset($targetSet[$u]) && ! empty($row['.id'])) {
+                    $client->execute('/ip/hotspot/active/remove', ['.id' => $row['.id']]);
+                    $removedSessions++;
+                }
+            }
+
+            try {
+                foreach ($client->execute('/ip/hotspot/cookie/print') as $row) {
+                    $u = strtoupper((string) ($row['user'] ?? ''));
+                    if ($u !== '' && isset($targetSet[$u]) && ! empty($row['.id'])) {
+                        $client->execute('/ip/hotspot/cookie/remove', ['.id' => $row['.id']]);
+                        $removedCookies++;
+                    }
+                }
+            } catch (\Throwable) {
+                // Non-fatal if router has no cookies
+            }
+
+            foreach ($client->execute('/ip/hotspot/user/print') as $row) {
+                $u = strtoupper((string) ($row['name'] ?? ''));
+                if ($u !== '' && isset($targetSet[$u]) && ! empty($row['.id'])) {
+                    $client->execute('/ip/hotspot/user/remove', ['.id' => $row['.id']]);
+                    $removedUsers++;
+                }
+            }
+
+            $this->logEvent($router, 'USERS_PURGED', 'INFO', "Purged {$removedUsers} user(s), {$removedSessions} session(s), {$removedCookies} cookie(s) from router.");
+
+            return [
+                'ok' => true,
+                'removed_users' => $removedUsers,
+                'removed_sessions' => $removedSessions,
+                'removed_cookies' => $removedCookies,
+                'message' => "Purged {$removedUsers} user(s) from router.",
+            ];
+        } catch (\Throwable $e) {
+            $this->logEvent($router, 'PURGE_FAILED', 'ERROR', "Failed purging hotspot users: {$e->getMessage()}");
+
+            return [
+                'ok' => false,
+                'removed_users' => $removedUsers,
+                'removed_sessions' => $removedSessions,
+                'removed_cookies' => $removedCookies,
+                'message' => $e->getMessage(),
+            ];
+        } finally {
+            $client?->close();
+        }
+    }
+
+    private function removeHotspotCookies(RouterOsClient $client, string $username): void
+    {
+        try {
+            $cookies = $client->execute('/ip/hotspot/cookie/print', [], ['?user=' . $username]);
+            foreach ($cookies as $cookie) {
+                if (! empty($cookie['.id'])) {
+                    $client->execute('/ip/hotspot/cookie/remove', ['.id' => $cookie['.id']]);
+                }
+            }
+        } catch (\Throwable) {
+            // Non-fatal if no cookies exist
         }
     }
 

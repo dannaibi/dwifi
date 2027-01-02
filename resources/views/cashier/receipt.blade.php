@@ -118,15 +118,13 @@
     </div>
 
     <div class="cred-box">
-        <div class="cred-lbl">Voucher Code</div>
-        <div class="cred-code">{{ $sale->voucher?->username }}</div>
-        <div class="cred-lbl">PIN / Password</div>
-        <div class="cred-code pin">{{ $sale->voucher?->revealSecret() }}</div>
+        <div class="cred-lbl">Voucher PIN</div>
+        <div class="cred-code pin">{{ $sale->voucher?->username }}</div>
     </div>
 
     @if ($sale->voucher)
-        <div id="rcp-qr" class="qr" data-url="{{ rtrim(config('dwifi.portal_url'), '/') }}/portal?u={{ urlencode($sale->voucher->username) }}&p={{ urlencode($sale->voucher->revealSecret()) }}"></div>
-        <div class="center" style="font-size:8.5px; font-weight:700;">SCAN QR TO AUTO-FILL LOGIN</div>
+        <div id="rcp-qr" class="qr" data-url="{{ rtrim(config('dwifi.portal_url'), '/') }}/portal?pin={{ urlencode($sale->voucher->username) }}"></div>
+        <div class="center" style="font-size:8.5px; font-weight:700;">SCAN QR TO AUTO-CONNECT</div>
     @endif
 
     <div class="steps">

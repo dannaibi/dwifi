@@ -69,14 +69,43 @@
         <div class="tile"><div class="k">Expires</div><div class="v">{{ \App\Support\LocalTime::format($voucher->subscription?->expires_at ?? $voucher->expires_at) }}</div></div>
     </div>
 
+    <p class="sub" style="margin-bottom:10px; color:#86efac; font-size:12px;">
+        ✓ Voucher saved on this device for automatic reconnection until expiry
+    </p>
     <p class="sub" style="margin-bottom:14px;">
         {{ L::t('support') }}: <strong>{{ Settings::get('support_phone') }}</strong>
         @if ($wa = Settings::whatsappUrl('Hello D.WIFI Support'))
             · <a href="{{ $wa }}" target="_blank" rel="noopener" style="color:#86efac; text-decoration:none; font-weight:700;">WhatsApp</a>
         @endif
     </p>
-    <a href="{{ route('portal.index') }}" class="btn">Back to Portal</a>
+    <a href="{{ route('portal.index', ['manual' => 1]) }}" class="btn">Back to Portal</a>
+    <div style="margin-top:10px;">
+        <button type="button" onclick="forgetSavedVoucher()" style="background:none;border:0;color:#94a3b8;font-size:12px;cursor:pointer;text-decoration:underline;">Forget voucher on this device</button>
+    </div>
 </div>
+
+<script>
+(function () {
+    var pin = @json($voucher->username);
+    try {
+        localStorage.setItem('dwifi_saved_voucher', JSON.stringify({
+            pin: pin,
+            packageName: @json($voucher->package?->name ?? 'D.WIFI'),
+            expiresAt: @json(($voucher->subscription?->expires_at ?? $voucher->expires_at)?->toIso8601String()),
+            savedAt: Date.now()
+        }));
+    } catch (e) {}
+    try {
+        var exp = new Date(Date.now() + 30 * 86400000).toUTCString();
+        document.cookie = 'dwifi_saved_pin=' + encodeURIComponent(pin) + '; expires=' + exp + '; path=/; SameSite=Lax';
+    } catch (e) {}
+})();
+function forgetSavedVoucher() {
+    try { localStorage.removeItem('dwifi_saved_voucher'); } catch (e) {}
+    document.cookie = 'dwifi_saved_pin=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/; SameSite=Lax';
+    window.location.href = @json(route('portal.index', ['manual' => 1]));
+}
+</script>
 
 <script>
 /* Lightweight celebration confetti burst (0 dependencies, 100% offline) */

@@ -192,7 +192,12 @@
 <div class="sheet">
     <div class="grid">
     @foreach ($batch->vouchers as $idx => $v)
-        @php $qrUrl = $portalBase . '/portal?u=' . urlencode($v->username) . '&p=' . urlencode($v->revealSecret()); @endphp
+        @php
+            $qrUrl = $portalBase . '/portal?pin=' . urlencode($v->username);
+            $priceDisplay = ($batch->status === 'FREE' || ($batch->package?->price_kobo ?? 0) === 0)
+                ? 'FREE'
+                : $batch->package?->formattedPrice();
+        @endphp
 
         @if ($format === 'a4')
             <article class="card">
@@ -210,7 +215,7 @@
                             <div class="pkg-label">{{ $batch->package?->name }}</div>
                         </div>
                     </div>
-                    <div class="price-pill">{{ $batch->package?->formattedPrice() }}</div>
+                    <div class="price-pill">{{ $priceDisplay }}</div>
                 </div>
 
                 <div class="specs-bar">
@@ -220,11 +225,9 @@
                 </div>
 
                 <div class="card-body">
-                    <div class="creds">
-                        <div class="cred-lbl">Voucher Code</div>
-                        <div class="cred-val">{{ $v->username }}</div>
-                        <div class="cred-lbl">PIN / Password</div>
-                        <div class="cred-val pin">{{ $v->revealSecret() }}</div>
+                    <div class="creds" style="text-align:center; padding:10px 8px;">
+                        <div class="cred-lbl" style="margin-bottom:4px;">Voucher PIN</div>
+                        <div class="cred-val pin" style="font-size:13.5px; letter-spacing:.05em;">{{ $v->username }}</div>
                     </div>
                     <div class="qr-wrap">
                         <div class="qr-frame"><div class="qr" data-url="{{ $qrUrl }}"></div></div>
@@ -248,22 +251,20 @@
                     <div class="th-sub">{{ $tagline }}</div>
                 </div>
                 <div class="th-pkg">{{ $batch->package?->name }}</div>
-                <div class="th-price">{{ $batch->package?->formattedPrice() }}</div>
+                <div class="th-price">{{ $priceDisplay }}</div>
                 <div class="th-specs">
                     {{ $batch->package?->formattedValidity() }} • {{ $batch->package?->formattedSpeed() }} • {{ $batch->package?->formattedQuota() }}
                 </div>
                 <div class="th-box">
-                    <div class="th-lbl">Voucher Code</div>
-                    <div class="th-code">{{ $v->username }}</div>
-                    <div class="th-lbl">PIN / Password</div>
-                    <div class="th-code pin">{{ $v->revealSecret() }}</div>
+                    <div class="th-lbl">Voucher PIN</div>
+                    <div class="th-code pin">{{ $v->username }}</div>
                 </div>
                 <div class="th-qr qr" data-url="{{ $qrUrl }}"></div>
-                <div style="font-size:8.5px; font-weight:700;">SCAN QR TO AUTO-FILL LOGIN</div>
+                <div style="font-size:8.5px; font-weight:700;">SCAN QR TO AUTO-CONNECT</div>
                 <div class="th-steps">
                     1. Connect to <strong>{{ $brand }}</strong> Wi-Fi<br>
                     2. Open login page or scan QR above<br>
-                    3. Enter Code &amp; PIN to browse
+                    3. Enter Voucher PIN to browse
                 </div>
                 <div class="th-foot">
                     Ticket #{{ $idx + 1 }} · Batch {{ $batch->batch_code }}

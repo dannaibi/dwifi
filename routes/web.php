@@ -29,6 +29,9 @@ Route::prefix('portal')->name('portal.')->group(function () {
     Route::post('/check-voucher', [CaptivePortalController::class, 'checkVoucher'])
         ->middleware('throttle:20,1')
         ->name('check-voucher');
+    Route::get('/voucher-status-api', [CaptivePortalController::class, 'voucherStatusApi'])
+        ->middleware('throttle:30,1')
+        ->name('voucher-status-api');
     Route::get('/status', [CaptivePortalController::class, 'status'])->name('status');
     Route::post('/checkout/{package}', [CaptivePortalController::class, 'checkout'])->name('checkout');
     Route::get('/order/{orderNo}', [CaptivePortalController::class, 'order'])->name('order');
@@ -104,6 +107,9 @@ Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function () 
         Route::get('/export', [ExportController::class, 'vouchersCsv'])->name('export');
         Route::get('/batches', [VoucherController::class, 'batches'])->name('batches');
         Route::post('/batches', [VoucherController::class, 'generateBatch'])->middleware('role:super_admin')->name('batches.store');
+        Route::post('/free', [VoucherController::class, 'generateFree'])->middleware('role:super_admin')->name('free.store');
+        Route::delete('/purge-all', [VoucherController::class, 'purgeAll'])->middleware('role:super_admin')->name('purge-all');
+        Route::delete('/batches/{batch}', [VoucherController::class, 'destroyBatch'])->middleware('role:super_admin')->name('batch.destroy');
         Route::get('/batches/{batch}', [VoucherController::class, 'showBatch'])->name('batch.show');
         Route::get('/batches/{batch}/print', [VoucherController::class, 'printBatch'])->name('batch.print');
         Route::post('/{voucher}/void', [VoucherController::class, 'voidVoucher'])->middleware('role:super_admin')->name('void');

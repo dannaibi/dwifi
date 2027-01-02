@@ -160,19 +160,30 @@
             <section class="glass tab-section" id="sec-voucher">
                 <h2>{{ L::t('connect_title') }}</h2>
                 <p class="muted">{{ L::t('connect_sub') }}</p>
-                <form method="POST" action="{{ route('portal.voucher-login') }}">
+
+                <div id="saved-banner" style="display:none; background:rgba(16,185,129,.15); border:1px solid rgba(52,211,153,.45); border-radius:12px; padding:12px 14px; margin-bottom:14px; font-size:13px; color:#d1fae5;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+                        <div>
+                            <strong id="saved-title">Saved voucher found on this device</strong>
+                            <div id="saved-sub" style="font-size:12px; color:#a7f3d0; margin-top:2px;"></div>
+                        </div>
+                        <button type="button" id="saved-forget-btn" style="background:rgba(15,23,42,.65); color:#fecaca; border:1px solid rgba(248,113,113,.45); border-radius:8px; padding:5px 10px; font-size:11px; font-weight:700; cursor:pointer; white-space:nowrap;">Switch PIN</button>
+                    </div>
+                </div>
+                <div id="expired-banner" style="display:none; background:rgba(245,158,11,.15); border:1px solid rgba(251,191,36,.45); border-radius:12px; padding:11px 14px; margin-bottom:14px; font-size:13px; color:#fde68a;"></div>
+
+                <form id="voucher-login-form" method="POST" action="{{ route('portal.voucher-login') }}">
                     @csrf
-                    <input type="hidden" name="link_login" value="{{ $mikrotik['link_login'] }}">
+                    <input type="hidden" name="link_login" id="link_login_input" value="{{ $mikrotik['link_login'] }}">
                     <input type="hidden" name="link_orig" value="{{ $mikrotik['link_orig'] }}">
+                    @if (request('p'))
+                        <input type="hidden" name="password" value="{{ request('p') }}">
+                    @endif
                     <div class="field">
-                        <label for="username">{{ L::t('voucher_code') }}</label>
-                        <input id="username" type="text" name="username" value="{{ old('username', request('u')) }}" placeholder="e.g. DW-XXXXYYYY" class="input input-code" required autocomplete="off" autocapitalize="characters">
+                        <label for="username">{{ L::t('voucher_pin') }}</label>
+                        <input id="username" type="text" name="username" value="{{ old('username', request('pin', request('u'))) }}" placeholder="e.g. DW-XXXXYYYY" class="input input-code" style="font-size:17px; padding:14px; text-align:center;" required autocomplete="off" autocapitalize="characters">
                     </div>
-                    <div class="field">
-                        <label for="password">{{ L::t('voucher_pin') }}</label>
-                        <input id="password" type="password" name="password" value="{{ request('p') }}" placeholder="PIN" class="input" required>
-                    </div>
-                    <button type="submit" class="btn btn-primary">{{ L::t('connect_btn') }}</button>
+                    <button type="submit" id="connect-submit-btn" class="btn btn-primary">{{ L::t('connect_btn') }}</button>
                 </form>
 
                 <div class="tools">
@@ -180,7 +191,7 @@
                         @csrf
                         <label for="check-code">{{ L::t('check_title') }}</label>
                         <div style="display:flex; gap:8px;">
-                            <input id="check-code" type="text" name="code" placeholder="DW-…" class="input input-sm input-code" required>
+                            <input id="check-code" type="text" name="code" placeholder="Enter Voucher PIN…" class="input input-sm input-code" required>
                             <button type="submit" class="btn btn-outline" style="width:auto; padding:8px 14px; white-space:nowrap;">{{ L::t('check_btn') }}</button>
                         </div>
                     </form>
@@ -236,6 +247,120 @@ function showTab(name, btn) {
     document.getElementById('sec-voucher').classList.toggle('hidden-mobile', name !== 'voucher');
     document.getElementById('sec-buy').classList.toggle('hidden-mobile', name !== 'buy');
 }
+
+/* Saved-device voucher auto-reconnect (auto-clears on expiry) */
+(function () {
+    var STORAGE_KEY = 'dwifi_saved_voucher';
+    var COOKIE_KEY = 'dwifi_saved_pin';
+    var form = document.getElementById('voucher-login-form');
+    var pinInput = document.getElementById('username');
+    var linkLogin = (document.getElementById('link_login_input') || {}).value || '';
+    var savedBanner = document.getElementById('saved-banner');
+    var savedTitle = document.getElementById('saved-title');
+    var savedSub = document.getElementById('saved-sub');
+    var forgetBtn = document.getElementById('saved-forget-btn');
+    var expiredBanner = document.getElementById('expired-banner');
+    var hasServerError = {{ $errors->any() ? 'true' : 'false' }};
+    var manualMode = new URLSearchParams(window.location.search).get('manual') === '1';
+    var autoTimer = null;
+
+    function getCookie(name) {
+        var m = document.cookie.match(new RegExp('(?:^|; )' + name + '=([^;]*)'));
+        return m ? decodeURIComponent(m[1]) : '';
+    }
+    function setCookie(name, val, days) {
+        var exp = new Date(Date.now() + days * 86400000).toUTCString();
+        document.cookie = name + '=' + encodeURIComponent(val) + '; expires=' + exp + '; path=/; SameSite=Lax';
+    }
+    function clearSaved() {
+        try { localStorage.removeItem(STORAGE_KEY); } catch (e) {}
+        setCookie(COOKIE_KEY, '', -1);
+    }
+    function savePin(pin) {
+        if (!pin) return;
+        var clean = pin.trim().toUpperCase();
+        try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ pin: clean, savedAt: Date.now() })); } catch (e) {}
+        setCookie(COOKIE_KEY, clean, 30);
+    }
+    function loadSavedPin() {
+        try {
+            var raw = localStorage.getItem(STORAGE_KEY);
+            if (raw) {
+                var parsed = JSON.parse(raw);
+                if (parsed && parsed.pin) return String(parsed.pin).trim().toUpperCase();
+            }
+        } catch (e) {}
+        return getCookie(COOKIE_KEY).trim().toUpperCase();
+    }
+
+    if (form && pinInput) {
+        form.addEventListener('submit', function () {
+            if (pinInput.value.trim()) savePin(pinInput.value);
+        });
+    }
+
+    if (forgetBtn) {
+        forgetBtn.addEventListener('click', function () {
+            if (autoTimer) { clearTimeout(autoTimer); autoTimer = null; }
+            clearSaved();
+            if (savedBanner) savedBanner.style.display = 'none';
+            if (pinInput) { pinInput.value = ''; pinInput.focus(); }
+        });
+    }
+
+    // If server rejected the saved voucher (e.g. expired/voided/invalid), clear it
+    var savedPin = loadSavedPin();
+    if (hasServerError) {
+        if (savedPin && pinInput && pinInput.value.trim().toUpperCase() === savedPin) {
+            clearSaved();
+        }
+        return;
+    }
+
+    // Respect explicit QR/query PIN (?pin=... or ?u=...) first
+    if (pinInput && pinInput.value.trim() !== '') {
+        if (linkLogin && !manualMode) {
+            savePin(pinInput.value);
+            if (savedBanner) {
+                savedBanner.style.display = 'block';
+                savedTitle.textContent = 'Connecting voucher ' + pinInput.value.trim().toUpperCase() + '…';
+                savedSub.textContent = 'Auto-connecting from QR code.';
+            }
+            autoTimer = setTimeout(function () { form.submit(); }, 700);
+        }
+        return;
+    }
+
+    if (!savedPin || manualMode || !form || !pinInput) return;
+
+    fetch('{{ route('portal.voucher-status-api') }}?pin=' + encodeURIComponent(savedPin), {
+        headers: { 'Accept': 'application/json' },
+        cache: 'no-store'
+    })
+    .then(function (r) { return r.json(); })
+    .then(function (data) {
+        if (data && data.valid) {
+            pinInput.value = savedPin;
+            savedBanner.style.display = 'block';
+            var expText = data.expires_human ? (' · Expires ' + data.expires_human) : '';
+            if (linkLogin) {
+                savedTitle.textContent = 'Auto-reconnecting ' + savedPin + '…';
+                savedSub.textContent = (data.package || 'Active plan') + expText;
+                autoTimer = setTimeout(function () { form.submit(); }, 900);
+            } else {
+                savedTitle.textContent = 'Saved voucher ready: ' + savedPin;
+                savedSub.textContent = (data.package || 'Active plan') + expText + ' — tap Connect to reconnect.';
+            }
+        } else if (data && data.expired) {
+            clearSaved();
+            if (expiredBanner) {
+                expiredBanner.style.display = 'block';
+                expiredBanner.textContent = 'Your previous saved voucher (' + savedPin + ') has expired. Please enter a new Voucher PIN or choose a package.';
+            }
+        }
+    })
+    .catch(function () {});
+})();
 
 /* Speed test: downloads ~600 KB from this portal and reports Mbps */
 (function () {

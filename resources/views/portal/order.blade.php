@@ -63,23 +63,28 @@
 
     @if ($payment->status === 'SUCCESS' && $payment->fulfilledVoucher)
         <div class="box box-ok">
-            <strong>Payment Verified! Your Voucher Is Ready</strong>
+            <strong>Payment Verified! Your Voucher PIN Is Ready</strong>
             <div class="code-box">
-                <div class="muted">Voucher Code / Username</div>
+                <div class="muted">Voucher PIN</div>
                 <div class="code">{{ $payment->fulfilledVoucher->username }}</div>
-                <button type="button" class="copy-btn" onclick="copyText('{{ $payment->fulfilledVoucher->username }}', this)">Copy Code</button>
-                <div class="muted" style="margin-top:12px;">PIN / Password</div>
-                <div class="code">{{ $payment->fulfilledVoucher->revealSecret() }}</div>
-                <button type="button" class="copy-btn" onclick="copyText('{{ $payment->fulfilledVoucher->revealSecret() }}', this)">Copy PIN</button>
+                <button type="button" class="copy-btn" onclick="copyText('{{ $payment->fulfilledVoucher->username }}', this)">Copy Voucher PIN</button>
                 <div id="order-qr" style="width:128px;height:128px;margin:14px auto 4px;background:#fff;padding:6px;border-radius:10px;"
-                     data-url="{{ rtrim(config('dwifi.portal_url'), '/') }}/portal?u={{ urlencode($payment->fulfilledVoucher->username) }}&p={{ urlencode($payment->fulfilledVoucher->revealSecret()) }}"></div>
-                <div class="muted" style="font-size:11px;">Scan QR to auto-fill login</div>
+                     data-url="{{ rtrim(config('dwifi.portal_url'), '/') }}/portal?pin={{ urlencode($payment->fulfilledVoucher->username) }}"></div>
+                <div class="muted" style="font-size:11px;">Scan QR to auto-connect</div>
             </div>
             <div class="muted" style="margin-bottom:10px;">Validity: {{ $payment->package?->formattedValidity() }} ({{ $payment->package?->validity_start_mode }})</div>
-            <a href="{{ route('portal.index', ['u' => $payment->fulfilledVoucher->username, 'p' => $payment->fulfilledVoucher->revealSecret()]) }}" class="btn">Auto-Fill &amp; Connect Now</a>
+            <a href="{{ route('portal.index', ['pin' => $payment->fulfilledVoucher->username]) }}" class="btn">Connect Now</a>
         </div>
         <script src="/js/qrcode.min.js"></script>
         <script>
+            (function () {
+                var pin = @json($payment->fulfilledVoucher->username);
+                try { localStorage.setItem('dwifi_saved_voucher', JSON.stringify({ pin: pin, savedAt: Date.now() })); } catch (e) {}
+                try {
+                    var exp = new Date(Date.now() + 30 * 86400000).toUTCString();
+                    document.cookie = 'dwifi_saved_pin=' + encodeURIComponent(pin) + '; expires=' + exp + '; path=/; SameSite=Lax';
+                } catch (e) {}
+            })();
             function copyText(txt, btn) {
                 if (navigator.clipboard) navigator.clipboard.writeText(txt);
                 const old = btn.textContent; btn.textContent = 'Copied!';

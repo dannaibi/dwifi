@@ -274,4 +274,52 @@ class DwifiPlatformTest extends TestCase
         $sample->update(['secret_hash' => \Illuminate\Support\Facades\Hash::make($plain)]);
         $this->assertTrue($sample->fresh()->verifySecret($plain));
     }
+
+    public function test_single_pin_voucher_auto_reconnect_free_vouchers_and_purge_all(): void
+    {
+        $admin = User::where('email', 'admin@dwifi.local')->firstOrFail();
+        $package = Package::firstOrFail();
+
+        // 1. Issue a FREE single-PIN voucher
+        $this->actingAs($admin)->post(route('admin.vouchers.free.store'), [
+            'package_id' => $package->id,
+            'quantity' => 2,
+            'prefix' => 'VIP',
+            'note' => 'VIP Guest',
+        ])->assertRedirect();
+
+        $freeVoucher = Voucher::where('username', 'like', 'VIP-%')->firstOrFail();
+        $this->assertEquals($freeVoucher->username, $freeVoucher->revealSecret());
+        $this->assertEquals('FREE', $freeVoucher->batch->status);
+        $this->assertEquals('PROVISIONED', $freeVoucher->router_provision_status);
+
+        // 2. Single-PIN portal login (without separate password field)
+        $this->post(route('portal.voucher-login'), [
+            'username' => $freeVoucher->username,
+        ])->assertRedirect(route('portal.status'));
+
+        $this->assertEquals('ACTIVE', $freeVoucher->fresh()->status);
+
+        // 3. Device auto-reconnect API returns valid=true while active
+        $this->getJson(route('portal.voucher-status-api', ['pin' => $freeVoucher->username]))
+            ->assertOk()
+            ->assertJson(['valid' => true, 'expired' => false]);
+
+        // 4. Once expired, auto-reconnect API returns valid=false, expired=true and login is blocked
+        $freeVoucher->update(['expires_at' => now('UTC')->subMinute()]);
+        $this->getJson(route('portal.voucher-status-api', ['pin' => $freeVoucher->username]))
+            ->assertOk()
+            ->assertJson(['valid' => false, 'expired' => true]);
+
+        $this->post(route('portal.voucher-login'), [
+            'username' => $freeVoucher->username,
+        ])->assertSessionHasErrors('voucher');
+
+        // 5. Delete All Vouchers cleanly removes all vouchers & batches even with linked sales/payments
+        $this->actingAs($admin)->delete(route('admin.vouchers.purge-all'))
+            ->assertRedirect(route('admin.vouchers.batches'));
+
+        $this->assertEquals(0, Voucher::count());
+        $this->assertEquals(0, \App\Models\VoucherBatch::count());
+    }
 }

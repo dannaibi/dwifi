@@ -22,6 +22,7 @@ class CaptivePortalController extends Controller
         $packages = Package::with('profile')
             ->where('status', 'ACTIVE')
             ->where('available_online', true)
+            ->where('price_kobo', '>', 0)
             ->orderBy('price_kobo')
             ->get();
 
@@ -40,28 +41,40 @@ class CaptivePortalController extends Controller
     {
         $data = $request->validate([
             'username' => ['required', 'string', 'max:40'],
-            'password' => ['required', 'string', 'max:40'],
+            'password' => ['nullable', 'string', 'max:40'],
             'link_login' => ['nullable', 'string', 'max:300'],
             'link_orig' => ['nullable', 'string', 'max:300'],
         ]);
 
         $username = strtoupper(trim($data['username']));
-        $password = strtoupper(trim($data['password']));
+        $submittedPassword = isset($data['password']) && trim((string) $data['password']) !== ''
+            ? strtoupper(trim((string) $data['password']))
+            : $username;
 
         $voucher = Voucher::with(['package.profile', 'subscription'])
             ->where('username', $username)
             ->first();
 
-        if (! $voucher || ! $voucher->verifySecret($password)) {
-            return back()->withErrors(['voucher' => 'Invalid voucher code or PIN. Please check and try again.'])->withInput();
+        if (! $voucher || ! $voucher->verifySecret($submittedPassword)) {
+            return back()->withErrors(['voucher' => 'Invalid Voucher PIN. Please check and try again.'])->withInput();
         }
 
         if (in_array($voucher->status, ['DISABLED', 'VOIDED', 'EXPIRED', 'EXHAUSTED'], true)) {
             return back()->withErrors(['voucher' => "This voucher cannot be used (status: {$voucher->status})."]);
         }
 
-        // First successful login activates validity window if configured as FIRST_LOGIN
         $nowUtc = now('UTC');
+        $existingExpiry = $voucher->subscription?->expires_at ?? $voucher->expires_at;
+        if ($existingExpiry && $existingExpiry->lte($nowUtc)) {
+            $voucher->update(['status' => 'EXPIRED']);
+            $voucher->subscription?->update(['status' => 'EXPIRED']);
+
+            return back()->withErrors(['voucher' => 'This voucher has expired. Please enter a new Voucher PIN.']);
+        }
+
+        $password = $voucher->revealSecret();
+
+        // First successful login activates validity window if configured as FIRST_LOGIN
         $expiresAt = match ($voucher->package->validity_type) {
             'MINUTES' => $nowUtc->copy()->addMinutes($voucher->package->validity_value),
             'DAYS' => $nowUtc->copy()->addDays($voucher->package->validity_value),
@@ -84,6 +97,8 @@ class CaptivePortalController extends Controller
                 'expires_at' => $voucher->expires_at ?? $expiresAt,
             ]);
         }
+
+        $effectiveExpiry = $voucher->fresh()->subscription?->expires_at ?? $voucher->fresh()->expires_at ?? $expiresAt;
 
         session(['portal_voucher_id' => $voucher->id]);
 
@@ -117,6 +132,8 @@ class CaptivePortalController extends Controller
                 'linkOrig' => $data['link_orig'] ?? '',
                 'username' => $voucher->username,
                 'password' => $password,
+                'packageName' => $voucher->package?->name ?? 'D.WIFI',
+                'expiresAtIso' => $effectiveExpiry?->toIso8601String(),
             ]);
         }
 
@@ -280,5 +297,64 @@ class CaptivePortalController extends Controller
         }
 
         return back()->with('check_result', $msg);
+    }
+
+    /**
+     * Lightweight JSON status check used by devices with a saved Voucher PIN to auto-reconnect unless expired.
+     */
+    public function voucherStatusApi(Request $request): \Illuminate\Http\JsonResponse
+    {
+        $pin = strtoupper(trim((string) $request->query('pin', '')));
+        if ($pin === '') {
+            return response()->json(['valid' => false, 'expired' => false, 'reason' => 'missing']);
+        }
+
+        $voucher = Voucher::with(['package', 'subscription'])
+            ->where('username', $pin)
+            ->first();
+
+        if (! $voucher) {
+            return response()->json(['valid' => false, 'expired' => true, 'reason' => 'not_found']);
+        }
+
+        $nowUtc = now('UTC');
+        $expires = $voucher->subscription?->expires_at ?? $voucher->expires_at;
+
+        if ($expires && $expires->lte($nowUtc)) {
+            if (! in_array($voucher->status, ['EXPIRED', 'VOIDED', 'DISABLED', 'EXHAUSTED'], true)) {
+                $voucher->update(['status' => 'EXPIRED']);
+                $voucher->subscription?->update(['status' => 'EXPIRED']);
+            }
+
+            return response()->json([
+                'valid' => false,
+                'expired' => true,
+                'status' => 'EXPIRED',
+                'reason' => 'expired',
+            ]);
+        }
+
+        if (in_array($voucher->status, ['DISABLED', 'VOIDED', 'EXPIRED', 'EXHAUSTED'], true)) {
+            return response()->json([
+                'valid' => false,
+                'expired' => true,
+                'status' => $voucher->status,
+                'reason' => strtolower($voucher->status),
+            ]);
+        }
+
+        // Only allow passwordless auto-reconnect for single-PIN vouchers
+        if (! $voucher->verifySecret($pin)) {
+            return response()->json(['valid' => false, 'expired' => false, 'reason' => 'pin_required']);
+        }
+
+        return response()->json([
+            'valid' => true,
+            'expired' => false,
+            'status' => $voucher->status,
+            'package' => $voucher->package?->name ?? 'D.WIFI',
+            'expires_at' => $expires?->toIso8601String(),
+            'expires_human' => $expires ? \App\Support\LocalTime::format($expires) : null,
+        ]);
     }
 }

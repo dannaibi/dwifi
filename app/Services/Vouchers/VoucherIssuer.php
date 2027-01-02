@@ -40,6 +40,8 @@ class VoucherIssuer
         ?int $resellerId = null,
         ?int $createdBy = null,
         bool $queueProvisioning = true,
+        bool $isFree = false,
+        ?string $note = null,
     ): VoucherBatch {
         if ($package->status !== 'ACTIVE') {
             throw new \InvalidArgumentException('Cannot generate vouchers for an inactive package.');
@@ -49,7 +51,11 @@ class VoucherIssuer
             throw new \InvalidArgumentException('Batch quantity must be between 1 and 2000.');
         }
 
-        $cleanPrefix = $prefix ? strtoupper(preg_replace('/[^A-Z0-9]/i', '', $prefix)) : 'DW';
+        $defaultPrefix = $isFree ? 'FREE' : 'DW';
+        $cleanPrefix = $prefix ? strtoupper(preg_replace('/[^A-Z0-9]/i', '', $prefix)) : $defaultPrefix;
+        if ($cleanPrefix === '') {
+            $cleanPrefix = $defaultPrefix;
+        }
         $router = $queueProvisioning
             ? Router::where('location_id', $package->location_id)->first()
             : null;
@@ -66,6 +72,8 @@ class VoucherIssuer
             $createdBy,
             $router,
             $shouldQueue,
+            $isFree,
+            $note,
             &$jobMeta
         ) {
             $nowUtc = now('UTC');
@@ -82,15 +90,19 @@ class VoucherIssuer
                 'prefix' => $cleanPrefix,
                 'generated_by' => $createdBy,
                 'expires_at' => $expiresAt,
-                'status' => $resellerId ? 'ALLOCATED' : 'ACTIVE',
+                'status' => $isFree ? 'FREE' : ($resellerId ? 'ALLOCATED' : 'ACTIVE'),
             ]);
 
             $usernames = $this->generateUniqueUsernamePool($cleanPrefix, $quantity);
             $plainByUsername = [];
             $voucherRows = [];
+            $reason = $isFree
+                ? ('FREE' . ($note ? ': ' . trim($note) : ' voucher'))
+                : ($note ? trim($note) : null);
 
             foreach ($usernames as $username) {
-                $plainPassword = $this->randomCode(8);
+                // Single Voucher PIN mode: username and password are the same PIN so customers only enter 1 code
+                $plainPassword = $username;
                 $plainByUsername[$username] = $plainPassword;
 
                 $voucherRows[] = [
@@ -101,6 +113,7 @@ class VoucherIssuer
                     'secret_hash' => Voucher::hashSecret($plainPassword),
                     'status' => 'AVAILABLE',
                     'router_provision_status' => $shouldQueue ? 'QUEUED' : 'PENDING',
+                    'status_reason' => $reason,
                     'expires_at' => $expiresStr,
                     'created_by' => $createdBy,
                     'created_at' => $nowStr,
@@ -217,9 +230,10 @@ class VoucherIssuer
         ?int $actorUserId = null,
     ): Voucher {
         $voucher = DB::transaction(function () use ($package, $source, $customerId, $actorUserId) {
-            // Try reusing an existing AVAILABLE voucher first
+            // Try reusing an existing AVAILABLE non-free stock voucher first
             $voucher = Voucher::where('package_id', $package->id)
                 ->where('status', 'AVAILABLE')
+                ->whereHas('batch', fn ($q) => $q->where('status', '!=', 'FREE'))
                 ->lockForUpdate()
                 ->orderBy('id')
                 ->first();
@@ -237,7 +251,7 @@ class VoucherIssuer
 
                 $seen = [];
                 $username = $this->generateUniqueUsername('DW', $seen);
-                $plainPassword = $this->randomCode(8);
+                $plainPassword = $username;
 
                 $voucher = Voucher::create([
                     'batch_id' => $batch->id,

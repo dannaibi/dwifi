@@ -22,7 +22,22 @@
         </form>
     </div>
     <script>
-        document.getElementById('mt-login').submit();
+        (function () {
+            var pin = @json($username);
+            try {
+                localStorage.setItem('dwifi_saved_voucher', JSON.stringify({
+                    pin: pin,
+                    packageName: @json($packageName ?? 'D.WIFI'),
+                    expiresAt: @json($expiresAtIso ?? null),
+                    savedAt: Date.now()
+                }));
+            } catch (e) {}
+            try {
+                var exp = new Date(Date.now() + 30 * 86400000).toUTCString();
+                document.cookie = 'dwifi_saved_pin=' + encodeURIComponent(pin) + '; expires=' + exp + '; path=/; SameSite=Lax';
+            } catch (e) {}
+            document.getElementById('mt-login').submit();
+        })();
     </script>
 </body>
 </html>
